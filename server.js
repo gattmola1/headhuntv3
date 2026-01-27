@@ -7,7 +7,6 @@ import fs from 'fs';
 
 // Load environment variables
 dotenv.config();
-// Vite/Vercel priority: .env.local overrides .env
 if (fs.existsSync('.env.local')) {
     dotenv.config({ path: '.env.local', override: true });
 }
@@ -19,20 +18,12 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 app.use(cors());
 app.use(express.json());
 
-// verify env vars
-console.log('--- Environment Check ---');
-console.log('SUPABASE_URL:', process.env.SUPABASE_URL ? 'Set' : 'MISSING');
-console.log('SUPABASE_SERVICE_ROLE_KEY:', process.env.SUPABASE_SERVICE_ROLE_KEY ? 'Set (starts with ' + process.env.SUPABASE_SERVICE_ROLE_KEY.substring(0, 5) + '...)' : 'MISSING');
-console.log('ADMIN_PASSWORD:', process.env.ADMIN_PASSWORD ? 'Set' : 'MISSING');
-console.log('-------------------------');
-
 // Logger middleware
 app.use((req, res, next) => {
     console.log(`${req.method} ${req.url}`);
     next();
 });
 
-// Helper to normalize Vercel handler for Express
 const adaptHandler = (handler) => async (req, res) => {
     try {
         await handler(req, res);
@@ -44,87 +35,35 @@ const adaptHandler = (handler) => async (req, res) => {
     }
 };
 
-// Define Routes
-// Explicitly map paths to match Vercel's file-system routing
+// Hybrid Routing for local development
 
-// Jobs
-app.all('/api/jobs', async (req, res) => {
-    const module = await import('./api/jobs/index.js');
-    adaptHandler(module.default)(req, res);
-});
-app.all('/api/jobs/:id', async (req, res) => {
-    req.query.id = req.params.id; // Simulate Vercel query param
-    const module = await import('./api/jobs/[id].js');
-    adaptHandler(module.default)(req, res);
-});
-
-// Applications
-app.all('/api/applications', async (req, res) => {
-    const module = await import('./api/applications/index.js');
-    adaptHandler(module.default)(req, res);
-});
-app.all('/api/applications/:id', async (req, res) => {
-    req.query.id = req.params.id;
-    const module = await import('./api/applications/[id].js');
-    adaptHandler(module.default)(req, res);
-});
-
-// Collaborators
-app.all('/api/collaborators', async (req, res) => {
-    const module = await import('./api/collaborators/index.js');
-    adaptHandler(module.default)(req, res);
-});
-app.all('/api/collaborators/:id', async (req, res) => {
-    req.query.id = req.params.id;
-    const module = await import('./api/collaborators/[id].js');
-    adaptHandler(module.default)(req, res);
-});
-
-// Ideas
-app.all('/api/ideas', async (req, res) => {
-    const module = await import('./api/ideas/index.js');
-    adaptHandler(module.default)(req, res);
-});
-app.all('/api/ideas/:id', async (req, res) => {
-    req.query.id = req.params.id;
-    const module = await import('./api/ideas/[id].js');
-    adaptHandler(module.default)(req, res);
-});
-
-// Prospects
-app.all('/api/prospects', async (req, res) => {
-    const module = await import('./api/prospects/index.js');
-    adaptHandler(module.default)(req, res);
-});
-app.all('/api/prospects/:id', async (req, res) => {
-    req.query.id = req.params.id;
-    const module = await import('./api/prospects/[id].js');
-    adaptHandler(module.default)(req, res);
-});
-
-// Auth & Admin
-app.all('/api/login', async (req, res) => {
-    const module = await import('./api/login.js');
-    adaptHandler(module.default)(req, res);
-});
+// Standalone Handlers
 app.all('/api/apply', async (req, res) => {
     const module = await import('./api/apply.js');
     adaptHandler(module.default)(req, res);
 });
-// Special handling for resume-link if it's dynamic
-app.all('/api/admin/resume-link/:path', async (req, res) => {
-    try {
-        req.query.path = req.params.path;
-        const module = await import('./api/admin/resume-link/[path].js');
-        adaptHandler(module.default)(req, res);
-    } catch (e) {
-        console.error('Route Error:', e);
-        res.status(404).json({ error: "Endpoint not found in local server map" });
-    }
+
+app.all(['/api/applications', '/api/applications/:id'], async (req, res) => {
+    if (req.params.id) req.query.id = req.params.id;
+    const module = await import('./api/applications.js');
+    adaptHandler(module.default)(req, res);
 });
 
-// Start server
+app.all('/api/admin/resume-link/:path', async (req, res) => {
+    req.query.path = req.params.path;
+    const module = await import('./api/admin/resume-link/[path].js');
+    adaptHandler(module.default)(req, res);
+});
+
+// Monolith Router (handles everything else)
+app.all('/api/*', async (req, res) => {
+    // Some endpoints might already be handled above
+    if (res.headersSent) return;
+
+    const module = await import('./api/index.js');
+    adaptHandler(module.default)(req, res);
+});
+
 app.listen(PORT, () => {
-    console.log(`Local API Server running on http://localhost:${PORT}`);
-    console.log(`Proxying requests from Vite (http://localhost:5173/api) -> http://localhost:${PORT}/api`);
+    console.log(`Local API Server (Hybrid) running on http://localhost:${PORT}`);
 });

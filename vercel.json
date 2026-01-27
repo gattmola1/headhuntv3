@@ -3,8 +3,20 @@
     "cleanUrls": true,
     "rewrites": [
         {
+            "source": "/api/apply",
+            "destination": "/api/apply.js"
+        },
+        {
+            "source": "/api/applications(.*)",
+            "destination": "/api/applications.js"
+        },
+        {
+            "source": "/api/admin/resume-link/(.*)",
+            "destination": "/api/admin/resume-link/[path].js"
+        },
+        {
             "source": "/api/(.*)",
-            "destination": "/api/$1"
+            "destination": "/api/index.js"
         },
         {
             "source": "/((?!api/).*)",
